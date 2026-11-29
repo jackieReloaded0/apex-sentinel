@@ -51,6 +51,9 @@ services:
       - FIRESTORE_EMULATOR_HOST=firestore:8085
       - GOOGLE_CLOUD_PROJECT=apex-sentinel-local
       - APEX_HEALTH_URL=${APEX_HEALTH_URL:-https://apex.oracle.com}
+      - GOOGLE_OAUTH_CLIENT_ID=${GOOGLE_OAUTH_CLIENT_ID:-}
+      - GOOGLE_OAUTH_CLIENT_SECRET=${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      - MANUAL_CHECK_ALLOWED_EMAILS=${MANUAL_CHECK_ALLOWED_EMAILS:-}
     depends_on:
       db:
         condition: service_healthy

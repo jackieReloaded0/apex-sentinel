@@ -52,8 +52,8 @@ jobs:
             --min-instances 0 \
             --max-instances 2 \
             --memory 512Mi \
-            --set-env-vars="DEBUG=False,ALLOWED_HOSTS=*,CSRF_TRUSTED_ORIGINS=https://*.run.app,GOOGLE_CLOUD_PROJECT=${{ env.PROJECT_ID }},APEX_HEALTH_URL=${{ env.APEX_HEALTH_URL }}" \
-            --set-secrets="DATABASE_URL=DATABASE_URL:latest,SECRET_KEY=DJANGO_SECRET_KEY:latest"
+            --set-env-vars="DEBUG=False,ALLOWED_HOSTS=apex-sentinel-web-961312396366.asia-northeast1.run.app,CSRF_TRUSTED_ORIGINS=https://apex-sentinel-web-961312396366.asia-northeast1.run.app,GOOGLE_CLOUD_PROJECT=${{ env.PROJECT_ID }},APEX_HEALTH_URL=${{ env.APEX_HEALTH_URL }}" \
+            --set-secrets="DATABASE_URL=DATABASE_URL:latest,SECRET_KEY=DJANGO_SECRET_KEY:latest,GOOGLE_OAUTH_CLIENT_ID=GOOGLE_OAUTH_CLIENT_ID:latest,GOOGLE_OAUTH_CLIENT_SECRET=GOOGLE_OAUTH_CLIENT_SECRET:latest,MANUAL_CHECK_ALLOWED_EMAILS=MANUAL_CHECK_ALLOWED_EMAILS:latest"
 
       # 3. Cloud Run Jobs (Batch) のコンテナイメージを最新に同期
       - name: Update Cloud Run Jobs (Batch Image)

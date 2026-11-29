@@ -48,6 +48,11 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    # Third-party Apps (Google OAuth / OIDC)
+    "allauth",
+    "allauth.account",
+    "allauth.socialaccount",
+    "allauth.socialaccount.providers.google",
     # Local Apps
     "monitor.apps.MonitorConfig",
 ]
@@ -59,8 +64,14 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "allauth.account.middleware.AccountMiddleware",  # django-allauth 必須ミドルウェア
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+    "allauth.account.auth_backends.AuthenticationBackend",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -92,8 +103,8 @@ default_sqlite_url = f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
 database_url = os.environ.get("DATABASE_URL", "").strip() or default_sqlite_url
 
 DATABASES = {
-    "default": dj_database_url.config(
-        default=database_url,
+    "default": dj_database_url.parse(
+        database_url,
         conn_max_age=600,
         conn_health_checks=True,
     )
@@ -157,3 +168,61 @@ APEX_HEALTH_URL = os.environ.get("APEX_HEALTH_URL", "")
 
 # Google Cloud 設定
 GOOGLE_CLOUD_PROJECT = os.environ.get("GOOGLE_CLOUD_PROJECT", "")
+
+
+# -----------------------------------------------------------------------------
+# Google OAuth 2.0 / OIDC 認証設定 (django-allauth)
+# -----------------------------------------------------------------------------
+
+GOOGLE_OAUTH_CLIENT_ID = os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "").strip()
+GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "").strip()
+
+# 手動チェック実行を許可するメールアドレス（カンマ区切り・小文字正規化）
+MANUAL_CHECK_ALLOWED_EMAILS = {
+    email.strip().lower()
+    for email in os.environ.get("MANUAL_CHECK_ALLOWED_EMAILS", "").split(",")
+    if email.strip()
+}
+
+# 環境変数ベースで Google OAuth アプリを構成（本番 /admin/ 隠蔽時でも SocialApp の DB 登録不要）
+_google_provider_config = {
+    "SCOPE": ["profile", "email"],
+    "AUTH_PARAMS": {"access_type": "online"},
+    "OAUTH_PKCE_ENABLED": True,
+}
+if GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET:
+    _google_provider_config["APP"] = {
+        "client_id": GOOGLE_OAUTH_CLIENT_ID,
+        "secret": GOOGLE_OAUTH_CLIENT_SECRET,
+        "key": "",
+    }
+
+SOCIALACCOUNT_PROVIDERS = {
+    "google": _google_provider_config,
+}
+
+ACCOUNT_ADAPTER = "monitor.adapters.RestrictedAccountAdapter"
+SOCIALACCOUNT_ADAPTER = "monitor.adapters.RestrictedSocialAccountAdapter"
+SOCIALACCOUNT_LOGIN_ON_GET = False
+SOCIALACCOUNT_AUTO_SIGNUP = True
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
+ACCOUNT_EMAIL_VERIFICATION = "none"  # Google OIDC の email_verified を Adapter で厳密検証
+LOGIN_REDIRECT_URL = "/"
+LOGOUT_REDIRECT_URL = "/"
+
+
+# -----------------------------------------------------------------------------
+# Cloud Run リバースプロキシ & 本番 Cookie 保護設定
+# -----------------------------------------------------------------------------
+
+# Cloud Run は HTTPS 終端後にコンテナへ HTTP 転送するため、X-Forwarded-Proto を信頼する
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+if not DEBUG:
+    ACCOUNT_DEFAULT_HTTP_PROTOCOL = "https"
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"  # OAuth コールバック復帰時のセッション維持に必須
+    SESSION_COOKIE_AGE = 3600  # 管理セッションの有効期限を 1 時間に短縮
