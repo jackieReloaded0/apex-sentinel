@@ -3,12 +3,21 @@ name: CI (Test)
 on:
   push:
     branches:
-      - main
       - develop
   pull_request:
     branches:
       - main
       - develop
+  workflow_call:
+    inputs:
+      run-docker-build:
+        description: "Dockerfile のビルド検証を実行するか"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -35,4 +44,5 @@ jobs:
         run: uv run pytest
 
       - name: Build Docker Image (Verify Dockerfile)
+        if: ${{ github.event_name != 'workflow_call' || inputs.run-docker-build }}
         run: docker build -t apex-sentinel-test .
