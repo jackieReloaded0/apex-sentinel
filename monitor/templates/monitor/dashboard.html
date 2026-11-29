@@ -46,15 +46,44 @@
         <h1 class="text-xl font-bold tracking-tight text-white">サービス管理画面</h1>
         <span class="text-xs bg-slate-800 text-slate-400 px-2 py-0.5 rounded border border-slate-700">Apex-Sentinel</span>
       </div>
-      <div class="flex items-center space-x-2 text-xs text-slate-400">
-        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-        <span class="font-mono">Production Operational</span>
+      <div class="flex items-center space-x-3 text-xs text-slate-400">
+        {% if user.is_authenticated %}
+          <div class="flex items-center space-x-2">
+            {% if can_manual_check %}
+              <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 font-medium">
+                <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+                <span>管理者ログイン中</span>
+              </span>
+            {% endif %}
+            <form method="post" action="{% url 'account_logout' %}" class="inline">
+              {% csrf_token %}
+              <button type="submit"
+                      class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition">
+                ログアウト
+              </button>
+            </form>
+          </div>
+        {% endif %}
+        <div class="hidden sm:flex items-center space-x-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span class="font-mono">Production Operational</span>
+        </div>
       </div>
     </div>
   </header>
 
   <!-- メインコンテンツ -->
   <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-8 space-y-8">
+
+    {% if messages %}
+      <div class="space-y-2" role="alert">
+        {% for message in messages %}
+          <div class="px-4 py-3 rounded-xl text-sm font-medium border flex items-center justify-between {% if 'error' in message.tags %}bg-rose-500/10 text-rose-300 border-rose-500/30{% elif 'success' in message.tags %}bg-emerald-500/10 text-emerald-300 border-emerald-500/30{% else %}bg-indigo-500/10 text-indigo-300 border-indigo-500/30{% endif %}">
+            <span>{{ message }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
 
     <!-- 1. サイトの概要・目的セクション (ファーストビュー) -->
     <section class="bg-gradient-to-r from-slate-900 via-slate-900/90 to-slate-950 border border-slate-800 rounded-2xl p-6 md:p-8 shadow-2xl relative overflow-hidden">
@@ -141,19 +170,33 @@
             <h4 class="text-sm font-medium text-slate-300">直近 5 回のヘルスチェック稼働実績</h4>
             <span class="text-xs text-slate-500 hidden sm:inline">(毎日 09:00 JST 定期自動実行)</span>
           </div>
-          <!-- 手動ヘルスチェック実行ボタン (押下後数秒非活性) -->
+          <!-- 手動ヘルスチェック実行ボタン (未ログイン時は Google ログインへ遷移 / 押下後数秒非活性) -->
           <div class="flex items-center space-x-2">
             <span id="check-status-msg" class="text-xs font-medium hidden"></span>
-            <button id="manual-check-btn"
-                    onclick="triggerManualCheck()"
-                    class="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white shadow transition disabled:opacity-50 disabled:cursor-not-allowed">
-              <svg id="btn-spinner" class="hidden animate-spin h-3.5 w-3.5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-              </svg>
-              <span id="btn-icon">⚡</span>
-              <span id="btn-text">今すぐ手動チェック</span>
-            </button>
+            <form id="google-login-form" method="post" action="{% url 'google_login' %}?next=/" class="hidden">
+              {% csrf_token %}
+            </form>
+            {% if user.is_authenticated %}
+              <button id="manual-check-btn"
+                      type="button"
+                      onclick="triggerManualCheck()"
+                      class="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white shadow transition disabled:opacity-50 disabled:cursor-not-allowed">
+                <svg id="btn-spinner" class="hidden animate-spin h-3.5 w-3.5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span id="btn-icon">⚡</span>
+                <span id="btn-text">今すぐ手動チェック</span>
+              </button>
+            {% else %}
+              <button id="manual-check-btn"
+                      type="button"
+                      onclick="submitGoogleLogin()"
+                      class="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white shadow transition">
+                <span id="btn-icon">🔒</span>
+                <span id="btn-text">Google ログインして手動チェック</span>
+              </button>
+            {% endif %}
           </div>
         </div>
         {% csrf_token %}
@@ -312,7 +355,7 @@ flowchart LR
         FS[("🔥 Cloud Firestore<br/>(即時ログ追記)")]
     end
 
-    Browser -->|"POST /api/check-apex/<br/>(CSRF保護 & 5秒非活性制御)"| CRS
+    Browser -->|"POST /api/check-apex/<br/>(Google OAuth 認証 & 許可メール検証 & CSRF保護)"| CRS
     CRS -->|"即時 Ping (HTTP GET)"| APEX
     APEX -->|"レスポンス返却 (200 OK)"| CRS
     CRS -->|"ヘルスチェック結果を保存"| FS
@@ -429,12 +472,20 @@ flowchart LR
       return match ? match[1] : '';
     }
 
+    function submitGoogleLogin() {
+      const form = document.getElementById('google-login-form');
+      if (form) {
+        form.submit();
+      }
+    }
+
     async function triggerManualCheck() {
       const btn = document.getElementById('manual-check-btn');
       const spinner = document.getElementById('btn-spinner');
       const icon = document.getElementById('btn-icon');
       const text = document.getElementById('btn-text');
       const statusMsg = document.getElementById('check-status-msg');
+      let redirectingToLogin = false;
 
       // 1. ボタンを即座に非活性化しスピナー表示
       btn.disabled = true;
@@ -454,6 +505,15 @@ flowchart LR
 
         const data = await response.json();
 
+        if (response.status === 401) {
+          redirectingToLogin = true;
+          statusMsg.textContent = '🔒 Google ログイン画面へ移動します...';
+          statusMsg.className = 'text-xs font-semibold text-indigo-400';
+          statusMsg.classList.remove('hidden');
+          submitGoogleLogin();
+          return;
+        }
+
         if (response.ok && data.status === 'ok') {
           const res = data.result;
           statusMsg.textContent = `✅ 成功: ${res.status_code} OK (${res.response_time_ms}ms)`;
@@ -469,6 +529,10 @@ flowchart LR
         statusMsg.className = 'text-xs font-semibold text-rose-400';
         statusMsg.classList.remove('hidden');
       } finally {
+        if (redirectingToLogin) {
+          return;
+        }
+
         spinner.classList.add('hidden');
         icon.classList.remove('hidden');
 

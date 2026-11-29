@@ -95,43 +95,51 @@ sequenceDiagram
   - `SESSION_COOKIE_HTTPONLY = True`
   - `SESSION_COOKIE_SAMESITE = "Lax"`（※ `Strict` にすると Google からのコールバック復帰時にセッションが切れるため **`Lax` が必須**）
   - `SESSION_COOKIE_AGE = 3600`（管理セッションの有効期限を 1 時間に短縮）
-- **`ALLOWED_HOSTS` の限定**: 本番では `*` をやめ、Cloud Run の実ホスト名（例: `apex-sentinel-web-xxxx.a.run.app`）に限定して `Host` ヘッダーインジェクションによるコールバック URL 改ざんを防ぎます。
+- **`ALLOWED_HOSTS` の限定**: 本番では `*` をやめ、Cloud Run の実ホスト名（`apex-sentinel-web-961312396366.asia-northeast1.run.app`）に限定して `Host` ヘッダーインジェクションによるコールバック URL 改ざんを防ぎます。
 - **CSRF 保護とワンクリック遷移の両立**: `SOCIALACCOUNT_LOGIN_ON_GET = False` を維持し、未ログイン時にボタンを押した場合はフロントエンドの隠し `<form method="post" action="/accounts/google/login/">`（`csrfmiddlewaretoken` 付き）を submit します。
 
 ---
 
-## 3. 事前準備：Google Cloud Console 設定手順
+## 3. 事前準備：Google Cloud Console 設定手順（Google Auth Platform）
 
-実装と並行、または事前に GCP コンソール上で以下を設定します。
+実装と並行、または事前に GCP コンソール上の **Google Auth Platform** で以下を設定します。
 
-### Step A: OAuth 同意画面（Google Auth Platform）の設定
-- [ ] 1. Google Cloud Console で本プロジェクト（`project-9d27efe9-82c4-45c0-abc`）を開く。
-- [ ] 2. **「API とサービス」→「OAuth 同意画面」**（または「Google Auth Platform」）を開く。
-- [ ] 3. 対象（User Type）で **「外部（External）」** を選択。
-- [ ] 4. アプリ情報を入力：
+### Step A: Google Auth Platform の構成・スコープ・テストユーザー設定
+- [ ] 1. Google Cloud Console で本プロジェクト（`project-9d27efe9-82c4-45c0-abc`）を開き、**「API とサービス」→「OAuth 同意画面」**（または **「Google Auth Platform」**）を開く。
+- [ ] 2. 初回の OAuth 構成ウィザード（**概要 / ブランディング**）で以下を入力して作成：
   - アプリ名: `Apex-Sentinel`
-  - ユーザーサポートメール・デベロッパー連絡先: 自分のメールアドレス
-- [ ] 5. スコープは最小権限として **`openid`**, **`.../auth/userinfo.email`**, **`.../auth/userinfo.profile`** のみ（デフォルトのまま機密スコープは追加しない）。
-- [ ] 6. 公開ステータスは **「テスト（Testing）」** のままにし、**「テストユーザー」に自分の Google メールアドレスを追加**する。
+  - ユーザーサポートメール・連絡先情報: 自分のメールアドレス
+  - 対象（User Type）: **「外部（External）」**
+- [ ] 3. 左メニュー **「データアクセス」（Data Access）** → **「スコープを追加または削除」** を開き、最小権限の非機密スコープ 3 つのみにチェックを入れて **「更新」→「保存」**：
+  - `.../auth/userinfo.email`
+  - `.../auth/userinfo.profile`
+  - `openid`
+- [ ] 4. 左メニュー **「対象」（Audience）** を開き、公開ステータスが **「テスト（Testing）」** になっていることを確認したうえで、テストユーザーの **「+ ADD USERS」** から自分の Google メールアドレスを追加して保存する。
 
 > [!TIP]
 > テストモードではリフレッシュトークンが 7 日で失効しますが、本システムはログイン時の本人確認（OIDC）のみに Google を使用し、以降の認証状態は Django セッション（Neon）で管理するため運用上の支障はありません。
 
 ### Step B: OAuth 2.0 クライアント ID の発行
-- [ ] 1. **「認証情報」→「認証情報を作成」→「OAuth クライアント ID」** を選択。
+- [ ] 1. Google Auth Platform の左メニュー **「クライアント」（Clients）** → **「+ クライアントを作成」** をクリック。
 - [ ] 2. アプリケーションの種類: **「ウェブ アプリケーション」**。
 - [ ] 3. 名前: `apex-sentinel-web`。
-- [ ] 4. **承認済みのリダイレクト URI** にローカル用と本番用を厳密に登録（末尾スラッシュまで一致させること）：
-  - ローカル開発用:
+- [ ] 4. **承認済みの JavaScript 生成元**: 今回はサーバーサイド OAuth（認可コードフロー）のため**空のままで OK**。
+- [ ] 5. **承認済みのリダイレクト URI** に以下を厳密に登録（末尾スラッシュ `/` まで一致させること）：
+  - 本番 Cloud Run 用:
+    ```text
+    https://apex-sentinel-web-961312396366.asia-northeast1.run.app/accounts/google/login/callback/
+    ```
+  - ローカル開発用（`manage.py runserver`）:
     ```text
     http://localhost:8000/accounts/google/login/callback/
     http://127.0.0.1:8000/accounts/google/login/callback/
     ```
-  - 本番 Cloud Run 用:
+  - （任意）Docker Compose ローカル起動用（ポート 8080 を使う場合）:
     ```text
-    https://<Cloud Run の実ホスト名>/accounts/google/login/callback/
+    http://localhost:8080/accounts/google/login/callback/
+    http://127.0.0.1:8080/accounts/google/login/callback/
     ```
-- [ ] 5. 作成後に表示される **クライアント ID** と **クライアント シークレット** を安全に控える。
+- [ ] 6. 作成後に表示される **クライアント ID** と **クライアント シークレット** を安全に控える。
 
 ### Step C: GCP Secret Manager へのシークレット登録（本番用）
 - [ ] 1. GCP Secret Manager に以下の 3 つのシークレットを新規作成する：
@@ -268,13 +276,21 @@ sequenceDiagram
      - ログイン完了後に `/` へ戻ってきたら、ユーザーは通常通り「⚡ 今すぐ手動チェック」ボタンを押下して `POST /api/check-apex/` を実行。
      - 万一セッション切れ等で API が `401` を返した場合は、同様に `google-login-form` を submit して再ログインへ誘導。`403` の場合はエラーメッセージを表示。
 
-### Step 7: マイグレーションの適用
-- [ ] ローカル環境（SQLite）に適用：
+### Step 7: マイグレーションの適用（Docker 先行検証 → 本番 Neon）
+- [ ] **1. Docker Compose 環境（ローカル PostgreSQL 16 + Firestore Emulator）で先行検証（推奨）**:
+  - 本番 Neon / Firestore に一切触れず、本番と同じ PostgreSQL 16 エンジン上で自動マイグレーションおよび実ブラウザ E2E 確認を行います。
   ```bash
-  uv run python manage.py migrate
+  docker compose up -d --build
+  docker compose logs -f web
   ```
-- [ ] 本番環境（Neon PostgreSQL）に適用：
-  - [docs/neon_integration_guide.md](./neon_integration_guide.md) の手順に従い、**Direct 接続 URL** を用いて `uv run python manage.py migrate` を実行（`socialaccount_*` / `account_*` テーブルの作成）。
+  - ブラウザで `http://localhost:8080/` を開き、Google ログイン → 手動チェック実行 → ログアウトを一通り確認します。
+- [ ] **2.（任意）ホスト側のローカル SQLite のみで動作確認する場合**:
+  - `.env` に Neon の `DATABASE_URL` が含まれていても影響しないよう、`DATABASE_URL` を明示指定して実行します。
+  ```bash
+  DATABASE_URL="sqlite:///db.sqlite3" uv run python manage.py migrate
+  ```
+- [ ] **3. 本番環境（Neon PostgreSQL）に適用**:
+  - Docker での動作確認が完了したら、[docs/neon_integration_guide.md](./neon_integration_guide.md) の手順に従い、**Direct 接続 URL** を用いて `uv run python manage.py migrate` を実行します（`socialaccount_*` / `account_*` テーブルの作成）。
 
 ### Step 8: CI/CD（`.github/workflows/deploy.yml`）の更新
 - [ ] [.github/workflows/deploy.yml](../.github/workflows/deploy.yml) の `gcloud run deploy` コマンドを更新：
@@ -282,8 +298,8 @@ sequenceDiagram
     ```text
     GOOGLE_OAUTH_CLIENT_ID=GOOGLE_OAUTH_CLIENT_ID:latest,GOOGLE_OAUTH_CLIENT_SECRET=GOOGLE_OAUTH_CLIENT_SECRET:latest,MANUAL_CHECK_ALLOWED_EMAILS=MANUAL_CHECK_ALLOWED_EMAILS:latest
     ```
-  - `ALLOWED_HOSTS` を `*` から実際の Cloud Run ホスト名へ限定。
-  - `CSRF_TRUSTED_ORIGINS` に本番の正確な `https://<Cloud Run の実ホスト名>` が含まれていることを確認。
+  - `ALLOWED_HOSTS` を `*` から実際の Cloud Run ホスト名（`apex-sentinel-web-961312396366.asia-northeast1.run.app`）へ限定。
+  - `CSRF_TRUSTED_ORIGINS` に本番の正確な `https://apex-sentinel-web-961312396366.asia-northeast1.run.app` が含まれていることを確認。
 
 ---
 
