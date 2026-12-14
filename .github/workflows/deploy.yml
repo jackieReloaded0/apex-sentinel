@@ -19,8 +19,19 @@ env:
   APEX_HEALTH_URL: https://ge379c0699018e7-autonomousdbapex2.adb.ap-osaka-1.oraclecloudapps.com/ords/nakamura01/sentinel/ping
 
 jobs:
+  # 1. デプロイ前ゲート: CI テストを再利用ワークフローとして実行（成功時のみ本番デプロイへ進む）
+  test:
+    name: Run CI Tests
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      run-docker-build: false # Docker ビルドは後続の Cloud Build (gcloud run deploy) に一本化
+
+  # 2. テスト通過後のみ Cloud Run (Web / Jobs) へビルド & デプロイ
   deploy:
     name: Build & Deploy to Cloud Run
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read
